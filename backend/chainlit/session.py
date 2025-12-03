@@ -290,11 +290,17 @@ class WebsocketSession(BaseSession):
         cfg = global_config
         if global_config.code.set_chat_profiles:
             import asyncio
+            import concurrent.futures
 
+            coro = global_config.code.set_chat_profiles(self.user, self.language)
             try:
-                profiles = asyncio.get_event_loop().run_until_complete(
-                    global_config.code.set_chat_profiles(self.user, self.language)
-                )
+                loop = asyncio.get_event_loop()
+                if loop.is_running():
+                    # Run in a new thread with its own event loop
+                    with concurrent.futures.ThreadPoolExecutor() as pool:
+                        profiles = pool.submit(asyncio.run, coro).result()
+                else:
+                    profiles = loop.run_until_complete(coro)
                 current_profile = next(
                     (p for p in profiles if p.name == self.chat_profile), None
                 )
